@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Link Shortener — single file</title>
+  <style>
+    :root{
+      --bg:#0f1220;--panel:#171a2b;--muted:#98a0b3;--text:#e8ecff;--accent:#7aa2ff;--accent-2:#85f2d0;--danger:#ff7a7a;
+      --border: #252946;--shadow: rgba(0,0,0,.3)
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;background:linear-gradient(120deg,#0c1020,#0b1226 40%,#10162e);
+      color:var(--text);font:15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Inter, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"
+    }
+    .wrap{max-width:1100px;margin:24px auto;padding:0 16px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    .logo{width:42px;height:42px;border-radius:12px;background:radial-gradient(circle at 30% 30%, var(--accent), transparent 60%),
+                               radial-gradient(circle at 70% 70%, var(--accent-2), transparent 60%), #0b0e1a; box-shadow:0 6px 24px var(--shadow)}
+    h1{margin:0;font-size:22px;font-weight:700;letter-spacing:.2px}
+    .note{color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{
+      background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 16px 12px 16px;
+      box-shadow:0 10px 30px var(--shadow)
+    }
+    .card h2{margin:0 0 10px;font-size:16px}
+    label{display:block;margin:10px 0 6px;color:var(--muted);font-size:13px}
+    input,select,button,textarea{
+      font:inherit;color:var(--text);background:#0f1326;border:1px solid var(--border);
+      padding:10px 12px;border-radius:10px;outline:none;width:100%
+    }
+    input:focus,textarea:focus{border-color:#2b64ff;box-shadow:0 0 0 3px rgba(122,162,255,.15)}
+    .row{display:flex;gap:10px;align-items:center}
+    .row > *{flex:1}
+    .btn{
+      cursor:pointer;background:linear-gradient(180deg,#2b64ff,#1b45cf);border:none
+    }
+    .btn.secondary{background:#121733}
+    .btn.ghost{background:transparent;border:1px dashed var(--border)}
+    .btn.danger{background:linear-gradient(180deg,#ff6464,#d94747)}
+    .stack{display:flex;gap:10px;flex-wrap:wrap}
+    .out{
+      margin-top:12px;border:1px dashed var(--border);padding:12px;border-radius:10px;background:#0d1227
+    }
+    .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);
+      border-radius:999px;background:#0c1124;color:var(--text);font-size:13px
+    }
+    .muted{color:var(--muted)}
+    .table{width:100%;border-collapse:separate;border-spacing:0 10px;margin-top:6px}
+    .table th{font-size:12px;color:var(--muted);text-align:left;padding:2px 8px}
+    .rowcard{
+      display:grid;grid-template-columns:160px 1fr 120px 220px;gap:10px;align-items:center;
+      background:#111635;border:1px solid var(--border);border-radius:12px;padding:10px
+    }
+    @media (max-width:900px){
+      .rowcard{grid-template-columns:1fr}
+    }
+    .slug{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}
+    .url{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cfe2ff}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{font-size:12px;padding:6px 8px;border-radius:999px;background:#0a1432;border:1px solid var(--border)}
+    .search{margin-top:6px}
+    canvas{max-width:100%}
+    .qr{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .center{display:flex;align-items:center;justify-content:center}
+    .hidden{display:none}
+    .toast{
+      position:fixed;left:50%;bottom:18px;transform:translateX(-50%);
+      background:#0b1633;border:1px solid var(--border);padding:10px 14px;border-radius:12px;box-shadow:0 10px 24px var(--shadow);
+      color:var(--text);font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s ease
+    }
+    .toast.show{opacity:1}
+    .mini{font-size:12px;color:var(--muted)}
+    .small{font-size:13px}
+    .divider{height:1px;background:var(--border);margin:10px 0}
+    a{color:var(--accent-2);text-decoration:none}
+    a:hover{text-decoration:underline}
+  </style>
+</head>
+<body>
+  <div id="redirect-screen" class="hidden center" style="min-height:100vh;padding:24px;text-align:center">
+    <div class="card" style="max-width:560px">
+      <h2>redirecting…</h2>
+      <p class="small muted" id="redir-info">please wait</p>
+      <div class="divider"></div>
+      <p class="mini">if nothing happens, this may not be a valid short link.</p>
+    </div>
+  </div>
+
+  <div class="wrap" id="app">
+    <header>
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <h1>link shortener</h1>
+        <div class="note">client-side only. alias links work on this host; portable links work anywhere this page is hosted.</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>create a short link</h2>
+        <label for="longUrl">destination url</label>
+        <input id="longUrl" placeholder="https://example.com/very/long/path?with=query#fragment" />
+
+        <div class="row">
+          <div>
+            <label for="slug">custom alias (optional)</label>
+            <input id="slug" placeholder="letters, numbers, - and _" />
+          </div>
+          <div>
+            <label for="expiry">expiry (optional)</label>
+            <input id="expiry" type="date" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px">
+          <button id="createAlias" class="btn">create alias</button>
+          <button id="createPortable" class="btn secondary">make portable link</button>
+        </div>
+
+        <div class="out hidden" id="resultBox">
+          <div class="stack" id="resultLinks"></div>
+          <div class="divider"></div>
+          <div class="qr" id="qrBox"></div>
+          <div class="mini muted" style="margin-top:6px">
+            tip: alias links look like <span id="ex1" class="slug"></span>. portable links look like <span id="ex2" class="slug"></span>.
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>my links</h2>
+        <div class="row search">
+          <input id="search" placeholder="search by alias or destination…" />
+          <button id="exportBtn" class="btn ghost">export json</button>
+          <button id="clearBtn" class="btn danger">clear all</button>
+        </div>
+        <div class="mini muted" style="margin-top:6px">click counts and analytics are stored locally in this browser.</div>
+        <div id="list"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // utilities
+    const $ = sel => document.querySelector(sel);
+    const appEl = $('#app');
+    const redirectScreen = $('#redirect-screen');
+    const STORAGE_KEY = 'ls.links.v1';
+
+    const todayKey = () => new Date().toISOString().slice(0,10);
+
+    function showToast(msg){
+      const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+      setTimeout(()=>t.classList.remove('show'), 1600);
+    }
+
+    function normalizeUrl(u){
+      if(!u) return '';
+      u = u.trim();
+      if(!/^([a-z]+:)?\/\//i.test(u)) u = 'https://' + u; // auto add scheme
+      try{ new URL(u); return u; }catch{ return '' }
+    }
+
+    function baseUrl(){
+      // origin + path without hash/search (keeps file name)
+      return location.origin + location.pathname;
+    }
+
+    function b64urlEncode(str){
+      return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }
+    function b64urlDecode(str){
+      const s = str.replace(/-/g,'+').replace(/_/g,'/');
+      const pad = s.length % 4 ? 4 - (s.length % 4) : 0;
+      const padded = s + '='.repeat(pad);
+      return decodeURIComponent(escape(atob(padded)));
+    }
+
+    function randomId(len=6){
+      const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      let out = '';
+      crypto.getRandomValues(new Uint8Array(len)).forEach(v => out += chars[v % chars.length]);
+      return out;
+    }
+
+    // storage
+    function loadLinks(){
+      try{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }catch{ return [] }
+    }
+    function saveLinks(list){ localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
+
+    function upsertLink(rec){
+      const list = loadLinks();
+      const idx = list.findIndex(x => x.slug === rec.slug);
+      if(idx >= 0) list[idx] = rec; else list.unshift(rec);
+      saveLinks(list);
+    }
+
+    function removeLink(slug){
+      const list = loadLinks().filter(x => x.slug !== slug);
+      saveLinks(list);
+    }
+
+    // qr via public API (no extra files)
+    function qrUrl(data, size=240){
+      const encoded = encodeURIComponent(data);
+      return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encoded}`;
+    }
+
+    // rendering
+    function renderExamples(){
+      $('#ex1').textContent = baseUrl() + '#a=your-alias';
+      $('#ex2').textContent = baseUrl() + '#go=XXXXX';
+    }
+
+    function renderList(filter=''){
+      const list = loadLinks();
+      const term = filter.trim().toLowerCase();
+      const host = baseUrl();
+      const container = $('#list');
+      container.innerHTML = '';
+
+      // header
+      const hdr = document.createElement('div');
+      hdr.innerHTML = `
+        <table class="table"><thead>
+          <tr>
+            <th>alias</th><th>destination</th><th>clicks</th><th>actions</th>
+          </tr>
+        </thead></table>`;
+      container.appendChild(hdr);
+
+      list
+        .filter(r => !term || r.slug.toLowerCase().includes(term) || r.url.toLowerCase().includes(term))
+        .forEach(rec => {
+          const aliasUrl = `${host}#a=${encodeURIComponent(rec.slug)}`;
+          const row = document.createElement('div');
+          row.className = 'rowcard';
+          row.innerHTML = `
+            <div>
+              <div class="slug">${rec.slug}</div>
+              <div class="mini muted">${new Date(rec.createdAt).toLocaleString()}${rec.expiry ? ` • expires ${rec.expiry}`:''}</div>
+            </div>
+            <div class="url" title="${rec.url}">${rec.url}</div>
+            <div>
+              <div class="chip">total ${rec.clicks||0}</div>
+              <div class="mini muted">${rec.lastClicked ? `last ${new Date(rec.lastClicked).toLocaleString()}` : 'no clicks yet'}</div>
+            </div>
+            <div class="actions">
+              <button class="btn small" data-copy="${aliasUrl}">copy</button>
+              <button class="btn secondary small" data-open="${aliasUrl}">open</button>
+              <button class="btn ghost small" data-qr="${aliasUrl}">qr</button>
+              <button class="btn ghost small" data-analytics="${rec.slug}">analytics</button>
+              <button class="btn danger small" data-del="${rec.slug}">delete</button>
+            </div>`;
+          container.appendChild(row);
+        });
+
+      // events
+      container.querySelectorAll('[data-copy]').forEach(b=>{
+        b.onclick = ()=>{ navigator.clipboard.writeText(b.dataset.copy); showToast('copied'); }
+      });
+      container.querySelectorAll('[data-open]').forEach(b=>{
+        b.onclick = ()=>{ location.href = b.dataset.open; }
+      });
+      container.querySelectorAll('[data-qr]').forEach(b=>{
+        b.onclick = ()=>{
+          const url = b.dataset.qr;
+          const img = new Image(); img.src = qrUrl(url, 240); img.alt='qr';
+          const box = document.createElement('div'); box.className='card'; box.style.marginTop='12px';
+          box.innerHTML = `<h2>qr code</h2><div class="qr"></div><div class="row" style="margin-top:8px">
+            <button class="btn" id="dlqr">download png</button>
+            <button class="btn secondary" id="closeqr">close</button></div>`;
+          box.querySelector('.qr').append(img, (()=>{
+            const a = document.createElement('a'); a.href = url; a.textContent = 'open short link'; a.target='_blank'; return a;
+          })());
+          container.prepend(box);
+
+          box.querySelector('#closeqr').onclick = ()=> box.remove();
+          box.querySelector('#dlqr').onclick = ()=>{
+            // draw to canvas then download
+            const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+            img.onload = ()=>{
+              canvas.width = img.width; canvas.height = img.height;
+              ctx.drawImage(img, 0, 0);
+              const a = document.createElement('a'); a.download='qr.png'; a.href = canvas.toDataURL('image/png'); a.click();
+            };
+            if(img.complete) img.onload(); // cached
+          };
+        };
+      });
+      container.querySelectorAll('[data-del]').forEach(b=>{
+        b.onclick = ()=>{
+          if(confirm('delete this alias?')){ removeLink(b.dataset.del); renderList($('#search').value); showToast('deleted'); }
+        };
+      });
+      container.querySelectorAll('[data-analytics]').forEach(b=>{
+        b.onclick = ()=> showAnalytics(b.dataset.analytics);
+      });
+    }
+
+    function showAnalytics(slug){
+      const rec = loadLinks().find(r=>r.slug===slug);
+      if(!rec){ showToast('alias not found'); return; }
+      // build a 14-day series
+      const days = [];
+      for(let i=13;i>=0;i--){
+        const d = new Date(); d.setDate(d.getDate()-i);
+        const key = d.toISOString().slice(0,10);
+        days.push({key, label:`${d.getMonth()+1}/${d.getDate()}`, val:(rec.daily?.[key]||0)});
+      }
+      // draw a simple bar chart
+      const card = document.createElement('div'); card.className='card'; card.style.marginTop='12px';
+      card.innerHTML = `<h2>analytics • ${slug}</h2>
+        <div class="mini muted">last 14 days • total ${rec.clicks||0}</div>
+        <canvas id="chart" width="800" height="240" style="margin-top:8px;background:#0d1227;border-radius:10px;border:1px solid var(--border)"></canvas>
+        <div class="row" style="margin-top:8px"><button class="btn secondary" id="close">close</button>
+        <button class="btn ghost" id="exportOne">export this</button></div>`;
+      $('#list').prepend(card);
+      $('#exportOne').onclick = ()=>{
+        const blob = new Blob([JSON.stringify(rec,null,2)], {type:'application/json'});
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${slug}.json`; a.click();
+      };
+      $('#close').onclick = ()=> card.remove();
+
+      const ctx = card.querySelector('#chart').getContext('2d');
+      // axes + bars
+      const W = ctx.canvas.width, H = ctx.canvas.height, pad = 36;
+      ctx.clearRect(0,0,W,H);
+      ctx.fillStyle = '#cfe2ff';
+      ctx.font = '12px system-ui';
+      // axis
+      ctx.strokeStyle = '#2b335e'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pad, pad/2); ctx.lineTo(pad, H-pad); ctx.lineTo(W-pad/2, H-pad); ctx.stroke();
+      // bars
+      const maxVal = Math.max(1, ...days.map(d=>d.val));
+      const barW = (W - pad*2) / days.length * 0.7;
+      days.forEach((d, i)=>{
+        const x = pad + i * ((W - pad*2)/days.length) + (((W - pad*2)/days.length) - barW)/2;
+        const h = Math.round((H - pad*1.8) * (d.val / maxVal));
+        const y = (H - pad) - h;
+        // bar
+        ctx.fillStyle = '#7aa2ff';
+        ctx.fillRect(x, y, barW, h);
+        // labels
+        ctx.fillStyle = '#98a0b3';
+        ctx.fillText(d.label, x, H - pad + 14);
+        if(d.val>0){ ctx.fillStyle = '#e8ecff'; ctx.fillText(String(d.val), x+barW/2-6, y-6); }
+      });
+    }
+
+    // creation handlers
+    function handleCreateAlias(){
+      const url = normalizeUrl($('#longUrl').value);
+      if(!url){ showToast('enter a valid url'); return; }
+      let slug = $('#slug').value.trim();
+      if(!slug) slug = randomId(6);
+      if(!/^[a-zA-Z0-9\-_]+$/.test(slug)){ showToast('alias can use a–z 0–9 - _'); return; }
+
+      // check duplicate
+      const list = loadLinks();
+      if(list.some(x => x.slug.toLowerCase() === slug.toLowerCase())){ showToast('alias exists'); return; }
+
+      const rec = {
+        slug,
+        url,
+        createdAt: Date.now(),
+        expiry: $('#expiry').value || null,
+        clicks: 0,
+        lastClicked: null,
+        daily: {}
+      };
+      upsertLink(rec);
+
+      const shortUrl = baseUrl() + '#a=' + encodeURIComponent(slug);
+      showResult([{label:'alias link', url: shortUrl}], url);
+      renderList($('#search').value);
+      showToast('alias created');
+    }
+
+    function handleCreatePortable(){
+      const url = normalizeUrl($('#longUrl').value);
+      if(!url){ showToast('enter a valid url'); return; }
+      const code = b64urlEncode(url);
+      const shortUrl = baseUrl() + '#go=' + code;
+      showResult([{label:'portable link', url: shortUrl}], url);
+      showToast('portable link ready');
+    }
+
+    function showResult(entries, originalUrl){
+      const box = $('#resultBox'); const list = $('#resultLinks'); const qr = $('#qrBox');
+      list.innerHTML = ''; qr.innerHTML = ''; box.classList.remove('hidden');
+      entries.forEach(e=>{
+        const pill = document.createElement('div'); pill.className='pill';
+        pill.innerHTML = `<span>${e.label}</span>
+          <a href="${e.url}" target="_blank">${e.url}</a>
+          <button class="btn small" data-copy="${e.url}" style="padding:6px 10px">copy</button>`;
+        list.appendChild(pill);
+      });
+      // qr for the first result
+      const img = new Image(); img.src = qrUrl(entries[0].url, 240); img.alt='qr';
+      const dBtn = document.createElement('button'); dBtn.className='btn small'; dBtn.textContent='download qr';
+      dBtn.onclick = ()=>{
+        const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+        img.onload = ()=>{
+          canvas.width = img.width; canvas.height = img.height;
+          ctx.drawImage(img,0,0);
+          const a = document.createElement('a'); a.download='qr.png'; a.href = canvas.toDataURL('image/png'); a.click();
+        };
+        if(img.complete) img.onload();
+      };
+      const openDest = document.createElement('a'); openDest.href = originalUrl; openDest.textContent='open destination'; openDest.target='_blank';
+      qr.append(img, dBtn, openDest);
+
+      list.querySelectorAll('[data-copy]').forEach(b=>{
+        b.onclick = ()=>{ navigator.clipboard.writeText(b.dataset.copy); showToast('copied'); };
+      });
+    }
+
+    // redirect logic (runs before UI)
+    (function handleRoutingEarly(){
+      const h = location.hash || '';
+      if(h.startsWith('#go=') || h.startsWith('#a=')){
+        appEl.classList.add('hidden');
+        redirectScreen.classList.remove('hidden');
+
+        const info = $('#redir-info');
+        if(h.startsWith('#go=')){
+          const code = h.slice(4);
+          let dest = '';
+          try{ dest = b64urlDecode(code); }catch{ dest='' }
+          const url = normalizeUrl(dest);
+          if(url){
+            info.textContent = 'portable link detected. sending you now…';
+            // small delay to let UI show
+            setTimeout(()=>{ location.replace(url); }, 600);
+          }else{
+            info.textContent = 'invalid portable link';
+          }
+        }else{
+          // alias mode: look up from localStorage
+          const slug = decodeURIComponent(h.slice(3));
+          const rec = loadLinks().find(r => r.slug === slug);
+          if(!rec){
+            info.textContent = 'alias not found on this device';
+            return;
+          }
+          if(rec.expiry && new Date(rec.expiry) < new Date()){
+            info.textContent = 'this alias has expired';
+            return;
+          }
+          // increment analytics
+          rec.clicks = (rec.clicks||0) + 1;
+          rec.lastClicked = Date.now();
+          const k = todayKey();
+          rec.daily = rec.daily || {};
+          rec.daily[k] = (rec.daily[k]||0) + 1;
+          upsertLink(rec);
+          info.textContent = `opening ${rec.url}`;
+          setTimeout(()=>{ location.replace(rec.url); }, 500);
+        }
+      }
+    })();
+
+    // wire up UI after potential redirect
+    window.addEventListener('DOMContentLoaded', ()=>{
+      if(location.hash.startsWith('#go=') || location.hash.startsWith('#a=')) return; // redirect screen is active
+      renderExamples();
+      renderList();
+
+      $('#createAlias').onclick = handleCreateAlias;
+      $('#createPortable').onclick = handleCreatePortable;
+      $('#search').oninput = (e)=> renderList(e.target.value);
+
+      $('#exportBtn').onclick = ()=>{
+        const blob = new Blob([JSON.stringify(loadLinks(),null,2)], {type:'application/json'});
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='links-export.json'; a.click();
+      };
+      $('#clearBtn').onclick = ()=>{
+        if(confirm('clear all saved aliases on this device?')){ localStorage.removeItem(STORAGE_KEY); renderList(); showToast('cleared'); }
+      };
+    });
+  </script>
+
+  <!--
+    single-file, front-end-only link shortener
+    features:
+      • custom aliases (#a=slug) stored in localStorage with local analytics
+      • portable links (#go=base64url) that work anywhere this file is hosted
+      • qr code generation via api.qrserver.com (no extra files)
+      • export/import (export only here) for simple backup/migration
+
+    limitations:
+      • without a backend, aliases and analytics aren’t shared across devices
+      • portable links include the destination (encoded) in the fragment
+
+    to deploy:
+      • host this file on any static host (github pages, netlify, vercel, s3, local filesystem)
+      • share links like https://yourdomain/link-shortener.html#a=alias or #go=...
+  -->
+</body>
+</html>
+
